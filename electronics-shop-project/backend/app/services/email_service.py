@@ -429,3 +429,52 @@ def send_installment_overdue_email(to_email: str, order_code: str, period_no: in
     </html>
     """
     _send_email_smtp(f"QUÁ HẠN THANH TOÁN TRẢ GÓP - Đơn {order_code}", html_content, to_email)
+
+
+def send_installment_paid_email(
+    to_email: str,
+    order_code: str,
+    period_no: int,
+    paid_date: str,
+    amount: float,
+    total_months: int | None = None,
+    customer_name: str | None = None,
+    is_completed: bool = False,
+):
+    if not to_email:
+        return
+
+    import html
+    import logging
+
+    safe_order_code = html.escape(order_code)
+    greeting_name = html.escape(customer_name) if customer_name else "quý khách"
+    period_text = f"Kỳ {period_no}/{total_months}" if total_months else f"Kỳ {period_no}"
+    completed_html = (
+        '<p style="color: #28a745; font-weight: bold;">Chúc mừng quý khách đã hoàn tất toàn bộ các kỳ thanh toán trả góp cho đơn hàng này!</p>'
+        if is_completed
+        else ""
+    )
+
+    html_content = f"""
+    <html>
+    <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <h2 style="color: #28a745;">Xác nhận: Đã thanh toán kỳ trả góp</h2>
+        <p>Xin chào {greeting_name},</p>
+        <p>Hệ thống Electronics Shop xin thông báo quý khách đã thanh toán thành công khoản tiền trả góp kỳ này:</p>
+        <div style="background-color: #f0fff4; border-left: 4px solid #28a745; padding: 15px; margin: 20px 0;">
+            <p style="margin: 0; font-size: 16px;"><strong>Mã đơn hàng:</strong> {safe_order_code}</p>
+            <p style="margin: 0; font-size: 16px;"><strong>Kỳ thanh toán:</strong> {period_text}</p>
+            <p style="margin: 0; font-size: 16px;"><strong>Ngày ghi nhận:</strong> {html.escape(paid_date)}</p>
+            <p style="margin: 0; font-size: 16px; color: #28a745;"><strong>Số tiền đã thanh toán:</strong> {format_vnd(int(round(amount)))}</p>
+        </div>
+        {completed_html}
+        <p>Cảm ơn quý khách đã thanh toán và tin tưởng sử dụng dịch vụ tại Electronics Shop.</p>
+        <p>Trân trọng,<br>Đội ngũ Electronics Shop</p>
+    </body>
+    </html>
+    """
+    try:
+        _send_email_smtp(f"Xác nhận đã thanh toán trả góp kỳ {period_no} - Đơn {order_code}", html_content, to_email)
+    except Exception as e:
+        logging.error(f"Failed to send installment paid email to {to_email}: {e}")

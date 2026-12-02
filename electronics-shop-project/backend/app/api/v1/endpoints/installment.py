@@ -2,7 +2,7 @@ import uuid
 import uuid as _uuid_lib
 from datetime import datetime, timezone
 from typing import Annotated
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -185,30 +185,52 @@ async def list_installment_plans_admin(
 @router.put("/admin/installment-payments/{payment_id}/mark-paid", response_model=InstallmentPaymentOut)
 async def mark_installment_payment_paid(
     payment_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     _employee_id: str = Depends(require_permission("can_edit")),
 ):
     """Đánh dấu ĐÃ THU TIỀN cho 1 kỳ trả góp cụ thể — yêu cầu quyền 'can_edit'. Nếu đây là kỳ cuối
-    cùng của kế hoạch, tự động chuyển InstallmentPlan.status sang 'completed'."""
+    cùng của kế hoạch, tự động chuyển InstallmentPlan.status sang 'completed' và gửi email xác nhận."""
+    from app.services.email_service import format_date, send_installment_paid_email
+
     payment = await db.get(InstallmentPayment, payment_id)
     if not payment:
         raise HTTPException(status_code=404, detail="Không tìm thấy kỳ trả góp")
 
-    payment.status = "paid"
-    payment.paid_at = datetime.now(timezone.utc)
+    was_already_paid = payment.status == "paid"
+    if not was_already_paid:
+        payment.status = "paid"
+        payment.paid_at = datetime.now(timezone.utc)
 
+    plan = await db.get(InstallmentPlan, payment.plan_id)
     remaining_result = await db.execute(
         select(InstallmentPayment).where(
             InstallmentPayment.plan_id == payment.plan_id, InstallmentPayment.status != "paid"
         )
     )
-    if not remaining_result.scalars().first():
-        plan = await db.get(InstallmentPlan, payment.plan_id)
-        if plan:
-            plan.status = "completed"
+    is_completed = not remaining_result.scalars().first()
+    if is_completed and plan:
+        plan.status = "completed"
 
     await db.commit()
     await db.refresh(payment)
+
+    if not was_already_paid and plan:
+        order = await db.get(Order, plan.order_id)
+        customer = await db.get(Customer, order.customer_id) if order else None
+        if order and customer and customer.email:
+            background_tasks.add_task(
+                send_installment_paid_email,
+                to_email=customer.email,
+                order_code=order.order_code,
+                period_no=payment.period_no,
+                paid_date=format_date(payment.paid_at),
+                amount=float(payment.amount),
+                total_months=plan.total_months,
+                customer_name=customer.full_name,
+                is_completed=is_completed,
+            )
+
     return InstallmentPaymentOut(
         id=payment.id, period_no=payment.period_no, due_date=payment.due_date,
         amount=float(payment.amount), status=payment.status,
