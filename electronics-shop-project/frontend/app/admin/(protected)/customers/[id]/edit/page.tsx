@@ -19,7 +19,7 @@ export default function EditCustomerPage() {
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
-  const [form, setForm] = useState({ full_name: "", email: "", address: "", is_active: true, new_password: "" });
+  const [form, setForm] = useState({ full_name: "", phone: "", email: "", address: "", is_active: true, new_password: "" });
 
   useEffect(() => {
     if (!id) return;
@@ -28,6 +28,7 @@ export default function EditCustomerPage() {
         setCustomer(c);
         setForm({
           full_name: c.full_name,
+          phone: c.phone,
           email: c.email ?? "",
           address: c.address ?? "",
           is_active: c.is_active,
@@ -41,11 +42,15 @@ export default function EditCustomerPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!form.full_name.trim()) { setError("Vui lòng nhập họ tên"); return; }
+    const phone = form.phone.trim();
+    if (!phone) { setError("Vui lòng nhập số điện thoại"); return; }
+    if (phone.length < 8 || phone.length > 15) { setError("Số điện thoại phải từ 8 đến 15 ký tự"); return; }
     setSaving(true);
     setError(null);
     try {
       const payload: CustomerUpdateInput = {
         full_name: form.full_name.trim(),
+        phone,
         email: form.email.trim() || undefined,
         address: form.address.trim() || undefined,
       };
@@ -101,9 +106,22 @@ export default function EditCustomerPage() {
           <Field label="Họ tên *">
             <input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="input" required />
           </Field>
-          <Field label="Email">
-            <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input" />
-          </Field>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Số điện thoại *">
+              <input
+                type="tel"
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                className="input"
+                minLength={8}
+                maxLength={15}
+                required
+              />
+            </Field>
+            <Field label="Email">
+              <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input" />
+            </Field>
+          </div>
           <Field label="Địa chỉ">
             <textarea value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className="input min-h-[80px]" />
           </Field>

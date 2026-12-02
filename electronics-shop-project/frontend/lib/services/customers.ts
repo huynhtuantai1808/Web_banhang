@@ -19,6 +19,7 @@ export interface CustomerDetailOut extends CustomerOut {
 
 export interface CustomerUpdateInput {
   full_name?: string;
+  phone?: string;
   email?: string;
   address?: string;
   is_active?: boolean;

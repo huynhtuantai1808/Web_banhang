@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class CustomerOut(BaseModel):
@@ -25,6 +25,7 @@ class CustomerDetailOut(CustomerOut):
 
 class CustomerUpdate(BaseModel):
     full_name: str | None = None
+    phone: str | None = Field(default=None, min_length=8, max_length=15)
     email: str | None = None
     address: str | None = None
     is_active: bool | None = None

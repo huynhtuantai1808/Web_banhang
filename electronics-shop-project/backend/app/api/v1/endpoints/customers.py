@@ -77,6 +77,27 @@ async def update_customer(
 
     data = payload.model_dump(exclude_unset=True)
 
+    if "phone" in data:
+        phone = (data["phone"] or "").strip()
+        if len(phone) < 8 or len(phone) > 15:
+            raise HTTPException(status_code=400, detail="Số điện thoại phải từ 8 đến 15 ký tự")
+        existing_phone = await db.execute(
+            select(Customer.id).where(Customer.phone == phone, Customer.id != customer_id)
+        )
+        if existing_phone.scalar_one_or_none():
+            raise HTTPException(status_code=400, detail="Số điện thoại đã được sử dụng bởi khách hàng khác")
+        data["phone"] = phone
+
+    if "email" in data:
+        email = (data["email"] or "").strip() or None
+        if email:
+            existing_email = await db.execute(
+                select(Customer.id).where(Customer.email == email, Customer.id != customer_id)
+            )
+            if existing_email.scalar_one_or_none():
+                raise HTTPException(status_code=400, detail="Email đã được sử dụng bởi khách hàng khác")
+        data["email"] = email
+
     # Đổi mật khẩu riêng
     if data.get("new_password"):
         customer.password_hash = crypto_ctx.hash(data.pop("new_password"))
