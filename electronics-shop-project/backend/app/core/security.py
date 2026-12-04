@@ -64,14 +64,18 @@ async def require_employee(
     """Dependency dành riêng cho các route quản trị (bất kỳ nhân viên nào, không phân biệt admin/staff)."""
     try:
         payload = decode_token(credentials.credentials)
-        if payload.get("role") != "employee":
-            raise ValueError("Không đủ quyền")
-        return payload.get("sub")
-    except (JWTError, ValueError):
+    except JWTError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Phiên đăng nhập đã hết hạn hoặc token không hợp lệ",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if payload.get("role") != "employee" or not payload.get("sub"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Chỉ nhân viên quản lý mới được thực hiện thao tác này",
         )
+    return payload.get("sub")
 
 
 async def require_customer(

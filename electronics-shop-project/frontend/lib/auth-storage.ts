@@ -7,6 +7,8 @@
  * - customer_token : khách hàng, dùng cho các route mua hàng (cart/order — sẽ nối API sau)
  */
 
+import { isJwtExpired } from "./jwt";
+
 const EMPLOYEE_TOKEN_KEY = "employee_token";
 const CUSTOMER_TOKEN_KEY = "customer_token";
 
@@ -29,7 +31,15 @@ function removeToken(key: string): void {
 export const getEmployeeToken = () => readToken(EMPLOYEE_TOKEN_KEY);
 export const setEmployeeToken = (token: string) => writeToken(EMPLOYEE_TOKEN_KEY, token);
 export const clearEmployeeToken = () => removeToken(EMPLOYEE_TOKEN_KEY);
-export const isEmployeeLoggedIn = () => !!getEmployeeToken();
+export const isEmployeeLoggedIn = () => {
+  const token = getEmployeeToken();
+  if (!token) return false;
+  if (isJwtExpired(token)) {
+    clearEmployeeToken();
+    return false;
+  }
+  return true;
+};
 
 // ---- Khách hàng ----
 export const getCustomerToken = () => readToken(CUSTOMER_TOKEN_KEY);

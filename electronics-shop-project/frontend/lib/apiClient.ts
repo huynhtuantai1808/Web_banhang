@@ -1,6 +1,6 @@
 import axios, { AxiosError, AxiosInstance } from "axios";
 import { API_BASE_URL, API_TIMEOUT_MS } from "./config";
-import { getEmployeeToken, getCustomerToken } from "./auth-storage";
+import { getEmployeeToken, getCustomerToken, clearEmployeeToken } from "./auth-storage";
 
 /**
  * Instance axios DUY NHẤT cho toàn bộ app. Mọi service (products, employees, auth, cart...)
@@ -60,6 +60,18 @@ apiClient.interceptors.response.use(
         "(3) CORS_ORIGINS ở Backend .env có chứa origin của FE không.";
       return Promise.reject(new ApiError(hint));
     }
+    const reqUrl = error.config?.url || "";
+    if (
+      error.response.status === 401 &&
+      !isCustomerRoute(reqUrl) &&
+      typeof window !== "undefined" &&
+      window.location.pathname.startsWith("/admin") &&
+      window.location.pathname !== "/admin/login"
+    ) {
+      clearEmployeeToken();
+      window.location.replace("/admin/login");
+    }
+
     let detailMsg = error.response.data?.detail;
     if (Array.isArray(detailMsg)) {
       detailMsg = detailMsg.map((err) => err.msg || JSON.stringify(err)).join(", ");

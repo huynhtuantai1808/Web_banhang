@@ -22,3 +22,10 @@ export interface EmployeeTokenPayload {
   permissions?: { can_create?: boolean; can_edit?: boolean; can_delete?: boolean };
   exp: number;
 }
+
+export function isJwtExpired(token: string): boolean {
+  const payload = decodeJwtPayload<{ exp?: number }>(token);
+  if (!payload) return true;
+  if (typeof payload.exp !== "number") return false;
+  return Date.now() >= payload.exp * 1000;
+}
