@@ -72,6 +72,11 @@ export async function assignPromotionToCustomer(
 }
 
 // ---- Khách hàng ----
+export async function listPublicPromotions(): Promise<PromotionOut[]> {
+  const { data } = await apiClient.get<PromotionOut[]>("/promotions/public");
+  return data;
+}
+
 export async function listMyPromotions(): Promise<PromotionOut[]> {
   const { data } = await apiClient.get<PromotionOut[]>("/promotions/mine");
   return data;
@@ -79,5 +84,16 @@ export async function listMyPromotions(): Promise<PromotionOut[]> {
 
 export async function validatePromoCode(code: string): Promise<ValidatePromoResponse> {
   const { data } = await apiClient.post<ValidatePromoResponse>("/promotions/validate", { code });
+  return data;
+}
+
+export async function validateGuestPromoCode(
+  code: string,
+  items: { productId: string; quantity: number }[]
+): Promise<ValidatePromoResponse> {
+  const { data } = await apiClient.post<ValidatePromoResponse>("/promotions/validate-guest", {
+    code,
+    items: items.map((i) => ({ product_id: i.productId, quantity: i.quantity })),
+  });
   return data;
 }

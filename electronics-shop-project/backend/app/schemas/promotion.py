@@ -51,6 +51,16 @@ class ValidatePromoRequest(BaseModel):
     code: str
 
 
+class GuestPromoItem(BaseModel):
+    product_id: uuid.UUID
+    quantity: int = 1
+
+
+class ValidateGuestPromoRequest(BaseModel):
+    code: str
+    items: list[GuestPromoItem]
+
+
 class ValidatePromoResponse(BaseModel):
     valid: bool
     discount_amount: float = 0

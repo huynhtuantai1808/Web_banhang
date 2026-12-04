@@ -84,15 +84,19 @@ async def require_customer(
     """Dependency dành cho các route chỉ khách hàng mới gọi được (giỏ hàng, đơn hàng...)."""
     try:
         payload = decode_token(credentials.credentials)
-        role = payload.get("role")
-        if role not in ["customer", "admin"]:
-            raise ValueError("Không đủ quyền")
-        return payload.get("sub")
-    except (JWTError, ValueError):
+    except JWTError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Phiên đăng nhập đã hết hạn hoặc token không hợp lệ",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    role = payload.get("role")
+    if role not in ["customer", "admin"] or not payload.get("sub"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Vui lòng đăng nhập bằng tài khoản khách hàng (Phiên đăng nhập có thể đã hết hạn)",
         )
+    return payload.get("sub")
 
 
 async def optional_customer(
@@ -116,14 +120,18 @@ async def require_admin(
     """Dependency dành riêng cho vai trò 'admin' (Quản lý) — full quyền, VD: quản lý tài khoản nhân viên."""
     try:
         payload = decode_token(credentials.credentials)
-        if payload.get("role") != "employee" or payload.get("employee_role") != "admin":
-            raise ValueError("Không đủ quyền")
-        return payload.get("sub")
-    except (JWTError, ValueError):
+    except JWTError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Phiên đăng nhập đã hết hạn hoặc token không hợp lệ",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if payload.get("role") != "employee" or payload.get("employee_role") != "admin" or not payload.get("sub"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Chỉ tài khoản Quản lý (admin) mới được thực hiện thao tác này",
         )
+    return payload.get("sub")
 
 
 def require_permission(permission_key: str):
@@ -142,23 +150,27 @@ def require_permission(permission_key: str):
     ) -> str:
         try:
             payload = decode_token(credentials.credentials)
-            if payload.get("role") != "employee":
-                raise ValueError("Không đủ quyền")
-
-            if payload.get("employee_role") == "admin":
-                return payload.get("sub")  # admin luôn full quyền
-
-            permissions = payload.get("permissions") or {}
-            if not permissions.get(permission_key, False):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Bạn không có quyền '{permission_key}'. Liên hệ Quản lý để được cấp quyền.",
-                )
-            return payload.get("sub")
-        except (JWTError, ValueError):
+        except JWTError:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Phiên đăng nhập đã hết hạn hoặc token không hợp lệ",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        if payload.get("role") != "employee" or not payload.get("sub"):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Token không hợp lệ hoặc không đủ quyền",
             )
+
+        if payload.get("employee_role") == "admin":
+            return payload.get("sub")  # admin luôn full quyền
+
+        permissions = payload.get("permissions") or {}
+        if not permissions.get(permission_key, False):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Bạn không có quyền '{permission_key}'. Liên hệ Quản lý để được cấp quyền.",
+            )
+        return payload.get("sub")
 
     return checker

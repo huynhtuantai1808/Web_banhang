@@ -58,11 +58,20 @@ function CategoryPageContent() {
   const { settings } = useSiteSettings();
   const searchParams = useSearchParams();
   
-  const urlKw = searchParams.get("q") || "";
+  const urlKw = searchParams.get("q") || searchParams.get("keyword") || "";
   const urlCat = searchParams.get("category") || undefined;
+  const rawCatId = searchParams.get("category_id");
+  const parsedCatId = rawCatId && !Number.isNaN(Number(rawCatId)) ? Number(rawCatId) : undefined;
+  const urlBrand = searchParams.get("brand") || undefined;
+  const urlFeature = searchParams.get("feature") || undefined;
 
   const [keyword, setKeyword] = useState(urlKw);
-  const [filters, setFilters] = useState<FilterState>({ category: urlCat });
+  const [filters, setFilters] = useState<FilterState>({
+    category: urlCat,
+    brand: urlBrand,
+    feature: urlFeature,
+  });
+  const [categoryIdFilter, setCategoryIdFilter] = useState<number | undefined>(parsedCatId);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -72,16 +81,23 @@ function CategoryPageContent() {
 
   // Nhóm sản phẩm nổi bật (is_hot)
 
-  // Nhóm sản phẩm nổi bật (is_hot)
-
   /** Ghép từ khoá tìm kiếm + toàn bộ lựa chọn ở FilterTabs (danh mục/hãng/giá/chức năng)
    * thành 1 lần gọi API duy nhất — đây là tính năng "lọc kết hợp nhiều điều kiện" được yêu cầu:
    * VD: keyword="điện thoại" + brand="Samsung" + priceLabel="< 10tr" + feature="Gaming". */
-  const loadProducts = useCallback(async (kw: string, f: FilterState, p: number) => {
+  const loadProducts = useCallback(async (kw: string, f: FilterState, p: number, catId?: number) => {
     setLoading(true);
     setError(null);
     try {
-      const params: ProductFilters = { keyword: kw || undefined, brand: f.brand, category: f.category, feature: f.feature, sort_by: f.sort_by, page: p, page_size: 20 };
+      const params: ProductFilters = {
+        keyword: kw || undefined,
+        brand: f.brand,
+        category: f.category,
+        category_id: catId,
+        feature: f.feature,
+        sort_by: f.sort_by,
+        page: p,
+        page_size: 20,
+      };
       const range = f.priceLabel ? PRICE_RANGES[f.priceLabel] : undefined;
       if (range) Object.assign(params, range);
 
@@ -102,23 +118,28 @@ function CategoryPageContent() {
   const handleSearch = useCallback((kw: string) => {
     setKeyword(kw);
     setPage(1);
-    loadProducts(kw, filters, 1);
-  }, [loadProducts, filters]);
+  }, []);
 
-  // React to URL changes (e.g. from QuickCategories)
+  // React to URL changes (e.g. from QuickCategories, BannerCarousel, /products?keyword=...)
   useEffect(() => {
     setKeyword(urlKw);
-    setFilters((prev) => ({ ...prev, category: urlCat }));
+    setCategoryIdFilter(parsedCatId);
+    setFilters((prev) => ({
+      ...prev,
+      category: urlCat,
+      brand: urlBrand,
+      feature: urlFeature,
+    }));
     setPage(1);
-  }, [urlKw, urlCat]);
+  }, [urlKw, urlCat, parsedCatId, urlBrand, urlFeature]);
 
   useEffect(() => {
-    loadProducts(keyword, filters, page);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters, page]); // đổi filter hoặc page → tự động tải lại; đổi keyword thì chờ người dùng bấm Enter (xem SearchBar)
+    loadProducts(keyword, filters, page, categoryIdFilter);
+  }, [keyword, filters, page, categoryIdFilter, loadProducts]);
 
   function handleFilterChange(next: FilterState) {
     setPage(1);
+    setCategoryIdFilter(undefined);
     setFilters(next);
   }
 

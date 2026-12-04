@@ -4,11 +4,11 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Loader2, Truck, CreditCard, Tag, Check, X, CalendarClock, User, Building2, ShoppingCart, MapPin, Receipt, FileText, QrCode, Copy, CheckCheck } from "lucide-react";
-import { getCart, getAutoDiscountPreview, CartOut } from "@/lib/services/cart";
+import { getCart, getAutoDiscountPreview, getGuestAutoDiscountPreview, CartOut } from "@/lib/services/cart";
 import { getGuestCart, clearGuestCart } from "@/lib/guestCart";
 import { getProduct } from "@/lib/services/products";
 import { createOrder, createGuestOrder } from "@/lib/services/orders";
-import { validatePromoCode, listMyPromotions, PromotionOut } from "@/lib/services/promotions";
+import { validatePromoCode, validateGuestPromoCode, listMyPromotions, listPublicPromotions, PromotionOut } from "@/lib/services/promotions";
 import {
   InstallmentOption, InstallmentType, getInstallmentOptions,
   getInstallmentInfo, InstallmentInfo, calculateInstallmentOptionsLocal
@@ -143,6 +143,8 @@ export default function CheckoutPage() {
             });
           }
           setCart({ items, total_amount: total });
+          listPublicPromotions().then(setMyPromotions).catch(() => setMyPromotions([]));
+          getGuestAutoDiscountPreview(guestItems).then(setAutoDiscount).catch(() => setAutoDiscount(0));
         }
       } catch (err) {
         setError(err instanceof ApiError ? err.message : "Không tải được giỏ hàng");
@@ -234,11 +236,13 @@ export default function CheckoutPage() {
   }, [paymentMethod, allEligibleForInstallment, finalTotal, installmentType, financeDownPaymentPct, creditDownPaymentPct, installmentInfo]);
 
   async function handleApplyPromo() {
-    if (!promoInput.trim() || !loggedIn) return; // xem trước mã KM chỉ khả dụng khi đã đăng nhập
+    if (!promoInput.trim()) return;
     setPromoChecking(true);
     setPromoMessage(null);
     try {
-      const result = await validatePromoCode(promoInput.trim());
+      const result = loggedIn
+        ? await validatePromoCode(promoInput.trim())
+        : await validateGuestPromoCode(promoInput.trim(), getGuestCart());
       if (result.valid) {
         setAppliedPromo({ code: promoInput.trim(), discount: result.discount_amount });
         setPromoMessage(result.message);
@@ -303,23 +307,8 @@ export default function CheckoutPage() {
         }
       }
 
-      if (loggedIn) {
-        const result = await createOrder({
-          shippingAddress: finalAddress,
-          gateway: paymentMethod === "installment" ? (installmentType === "credit_card" ? "credit_card" : "finance") : gateway,
-          paymentMethod,
-          installmentMonths: paymentMethod === "installment" ? installmentMonths : undefined,
-          installmentType: paymentMethod === "installment" ? installmentType : undefined,
-          promoCode: appliedPromo?.code,
-          downPayment: down_payment,
-          insuranceFee: useInsurance ? Math.round(subtotal * 0.03) : 0,
-          shippingFee: shippingFee
-        });
-        if (paymentMethod === "full" && gateway === "vnpay" && result.payment_url) {
-          window.location.href = result.payment_url;
-          return;
-        }
-        const orderInfo: any = {
+      const buildOrderInfo = () => {
+        const orderInfo: Record<string, unknown> = {
           items: cart?.items.map(i => ({ productId: i.product_id, quantity: i.quantity, name: i.product_name, price: i.product_discount_price ?? i.product_price, image: i.product_image_url })) || [],
           total: finalTotal,
           subtotal: subtotal,
@@ -338,7 +327,7 @@ export default function CheckoutPage() {
               months: opt.months,
               downPaymentAmount: opt.down_payment_amount ?? 0,
               loanAmount: opt.loan_amount ?? 0,
-              monthlyPayment: opt.monthly_amount ?? 0,
+              monthlyPayment: opt.monthly_payment ?? opt.monthly_amount ?? 0,
               totalAmount: opt.total_amount ?? 0,
               bank: installmentType === "credit_card" ? selectedBank : null,
               cardType: installmentType === "credit_card" ? selectedCardType : null,
@@ -346,8 +335,32 @@ export default function CheckoutPage() {
             };
           }
         }
-        sessionStorage.setItem("lastOrderInfo", JSON.stringify(orderInfo));
+        return orderInfo;
+      };
 
+      const effectivePromoCode = appliedPromo?.code || promoInput.trim() || undefined;
+      const orderGateway = paymentMethod === "installment"
+        ? (installmentType === "credit_card" ? "credit_card" : "finance")
+        : gateway;
+
+      if (loggedIn) {
+        const result = await createOrder({
+          shippingAddress: finalAddress,
+          gateway: orderGateway,
+          paymentMethod,
+          installmentMonths: paymentMethod === "installment" ? installmentMonths : undefined,
+          installmentType: paymentMethod === "installment" ? installmentType : undefined,
+          promoCode: effectivePromoCode,
+          downPayment: down_payment,
+          insuranceFee: useInsurance ? Math.round(subtotal * 0.03) : 0,
+          shippingFee: shippingFee
+        });
+        window.dispatchEvent(new Event("cart-updated"));
+        if (paymentMethod === "full" && gateway === "vnpay" && result.payment_url) {
+          window.location.href = result.payment_url;
+          return;
+        }
+        sessionStorage.setItem("lastOrderInfo", JSON.stringify(buildOrderInfo()));
         router.push(`/orders/result?payment=cod&order_code=${result.order.order_code}`);
       } else {
         const guestItems = getGuestCart();
@@ -356,26 +369,20 @@ export default function CheckoutPage() {
           phone: guestPhone,
           email: guestEmail || undefined,
           shippingAddress: finalAddress,
-          gateway: paymentMethod === "installment" ? (installmentType === "credit_card" ? "credit_card" : "finance") : gateway,
-          promoCode: promoInput.trim() || undefined,
+          gateway: orderGateway,
+          paymentMethod,
+          installmentMonths: paymentMethod === "installment" ? installmentMonths : undefined,
+          installmentType: paymentMethod === "installment" ? installmentType : undefined,
+          downPayment: down_payment,
+          promoCode: effectivePromoCode,
           insuranceFee: useInsurance ? Math.round(subtotal * 0.03) : 0,
           shippingFee: shippingFee,
           items: guestItems.map((i) => ({ productId: i.productId, quantity: i.quantity })),
         });
-        const orderInfo = {
-          items: guestItems,
-          total: finalTotal,
-          subtotal: subtotal,
-          insurance: useInsurance ? Math.round(subtotal * 0.03) : 0,
-          shippingFee: shippingFee,
-          deliveryEstimate: deliveryInfo.estimate,
-          discount: appliedPromo?.discount ?? 0,
-          autoDiscount: autoDiscount
-        };
-        sessionStorage.setItem("lastOrderInfo", JSON.stringify(orderInfo));
-
+        sessionStorage.setItem("lastOrderInfo", JSON.stringify(buildOrderInfo()));
         clearGuestCart();
-        if (gateway === "vnpay" && result.payment_url) {
+        window.dispatchEvent(new Event("cart-updated"));
+        if (paymentMethod === "full" && gateway === "vnpay" && result.payment_url) {
           window.location.href = result.payment_url;
           return;
         }
@@ -516,16 +523,14 @@ export default function CheckoutPage() {
                           className="flex-1 bg-transparent outline-none text-sm text-circuit-text placeholder:text-circuit-muted"
                         />
                       </div>
-                      {loggedIn && (
-                        <button
-                          type="button"
-                          onClick={handleApplyPromo}
-                          disabled={promoChecking || !promoInput.trim()}
-                          className="rounded-md border border-circuit-copper px-4 text-sm text-circuit-copperLight hover:bg-circuit-copper hover:text-circuit-bg transition-colors disabled:opacity-50"
-                        >
-                          {promoChecking ? <Loader2 size={14} className="animate-spin" /> : "Áp dụng"}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={handleApplyPromo}
+                        disabled={promoChecking || !promoInput.trim()}
+                        className="rounded-md border border-circuit-copper px-4 text-sm text-circuit-copperLight hover:bg-circuit-copper hover:text-circuit-bg transition-colors disabled:opacity-50"
+                      >
+                        {promoChecking ? <Loader2 size={14} className="animate-spin" /> : "Áp dụng"}
+                      </button>
                     </div>
                   ) : (
                     <div className="flex items-center justify-between rounded-md border border-circuit-signal/40 bg-circuit-signal/10 px-3 py-2">
@@ -540,11 +545,6 @@ export default function CheckoutPage() {
                   )}
                   {promoMessage && !appliedPromo && (
                     <p className="text-xs text-red-300 mt-1.5">{promoMessage}</p>
-                  )}
-                  {!loggedIn && promoInput && (
-                    <p className="text-xs text-circuit-muted mt-1.5">
-                      Mã sẽ được kiểm tra và áp dụng khi bạn xác nhận đặt hàng.
-                    </p>
                   )}
                   {!appliedPromo && myPromotions.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 mt-2">
@@ -615,7 +615,7 @@ export default function CheckoutPage() {
                   </label>
 
                   <div className="flex justify-between font-display text-lg text-circuit-text pt-2 border-t border-circuit-line">
-                    <span>Tổng cộng{!loggedIn ? " (tạm tính)" : ""}</span>
+                    <span>Tổng cộng</span>
                     <span className="text-circuit-signal">{formatVND(finalTotal)}</span>
                   </div>
                 </div>
@@ -1164,11 +1164,6 @@ export default function CheckoutPage() {
                     <div className="flex justify-between text-circuit-signal">
                       <span className="flex items-center gap-1.5"><Tag size={14} /> Mã KM ({appliedPromo.code}):</span>
                       <span>-{formatVND(appliedPromo.discount)}</span>
-                    </div>
-                  )}
-                  {(!loggedIn && promoInput) && (
-                    <div className="text-xs text-circuit-muted italic text-right mt-1">
-                      (Mã khuyến mãi sẽ được áp dụng khi tạo đơn)
                     </div>
                   )}
                   <div className="flex justify-between font-display text-lg text-circuit-text pt-2 border-t border-circuit-line/60">

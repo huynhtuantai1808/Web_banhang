@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Search, Loader2, Package } from "lucide-react";
 import { lookupOrder, OrderOut } from "@/lib/services/orders";
 import { ApiError } from "@/lib/apiClient";
@@ -17,12 +18,18 @@ const STATUS_LABEL: Record<string, string> = {
   completed: "Hoàn thành", cancelled: "Đã huỷ",
 };
 
-export default function OrderLookupPage() {
+function OrderLookupContent() {
+  const searchParams = useSearchParams();
   const [orderCode, setOrderCode] = useState("");
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [order, setOrder] = useState<OrderOut | null>(null);
+
+  useEffect(() => {
+    const code = searchParams.get("order_code");
+    if (code) setOrderCode(code.toUpperCase());
+  }, [searchParams]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -112,5 +119,13 @@ export default function OrderLookupPage() {
     </main>
       <SiteFooter />
     </div>
+  );
+}
+
+export default function OrderLookupPage() {
+  return (
+    <Suspense fallback={null}>
+      <OrderLookupContent />
+    </Suspense>
   );
 }

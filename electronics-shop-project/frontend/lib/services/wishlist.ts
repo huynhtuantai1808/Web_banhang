@@ -1,5 +1,5 @@
 import { apiClient } from "../apiClient";
-import { getCustomerToken } from "../auth-storage";
+import { isCustomerLoggedIn } from "../auth-storage";
 
 export interface WishlistItemOut {
   id: number;
@@ -15,23 +15,15 @@ export interface WishlistCountOut {
   count: number;
 }
 
-function authHeaders(): Record<string, string> {
-  const token = getCustomerToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
 export async function getWishlist(): Promise<WishlistItemOut[]> {
-  const { data } = await apiClient.get<WishlistItemOut[]>("/wishlist", {
-    headers: authHeaders(),
-  });
+  const { data } = await apiClient.get<WishlistItemOut[]>("/wishlist");
   return data;
 }
 
 export async function getWishlistCount(): Promise<number> {
+  if (!isCustomerLoggedIn()) return 0;
   try {
-    const { data } = await apiClient.get<WishlistCountOut>("/wishlist/count", {
-      headers: authHeaders(),
-    });
+    const { data } = await apiClient.get<WishlistCountOut>("/wishlist/count");
     return data.count;
   } catch {
     return 0;
@@ -39,9 +31,9 @@ export async function getWishlistCount(): Promise<number> {
 }
 
 export async function addToWishlist(productId: string): Promise<void> {
-  await apiClient.post(`/wishlist/${productId}`, {}, { headers: authHeaders() });
+  await apiClient.post(`/wishlist/${productId}`, {});
 }
 
 export async function removeFromWishlist(productId: string): Promise<void> {
-  await apiClient.delete(`/wishlist/${productId}`, { headers: authHeaders() });
+  await apiClient.delete(`/wishlist/${productId}`);
 }

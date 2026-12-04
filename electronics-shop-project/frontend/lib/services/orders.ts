@@ -75,6 +75,10 @@ export interface GuestOrderInput {
   email?: string;
   shippingAddress: string;
   gateway?: "cod" | "vnpay" | "credit_card" | "finance" | "bank_transfer";
+  paymentMethod?: "full" | "installment";
+  installmentMonths?: number;
+  installmentType?: "credit_card" | "finance";
+  downPayment?: number;
   promoCode?: string;
   insuranceFee?: number;
   shippingFee?: number;
@@ -89,6 +93,10 @@ export async function createGuestOrder(input: GuestOrderInput): Promise<OrderCre
     email: input.email || undefined,
     shipping_address: input.shippingAddress,
     payment_gateway: input.gateway ?? "cod",
+    payment_method: input.paymentMethod ?? "full",
+    installment_months: input.installmentMonths,
+    installment_type: input.installmentType,
+    down_payment: input.downPayment,
     promo_code: input.promoCode || undefined,
     insurance_fee: input.insuranceFee,
     shipping_fee: input.shippingFee,

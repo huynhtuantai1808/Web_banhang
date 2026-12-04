@@ -28,21 +28,29 @@ function removeToken(key: string): void {
 }
 
 // ---- Nhân viên ----
-export const getEmployeeToken = () => readToken(EMPLOYEE_TOKEN_KEY);
+export const getEmployeeToken = () => {
+  const token = readToken(EMPLOYEE_TOKEN_KEY);
+  if (!token) return null;
+  if (isJwtExpired(token)) {
+    removeToken(EMPLOYEE_TOKEN_KEY);
+    return null;
+  }
+  return token;
+};
 export const setEmployeeToken = (token: string) => writeToken(EMPLOYEE_TOKEN_KEY, token);
 export const clearEmployeeToken = () => removeToken(EMPLOYEE_TOKEN_KEY);
-export const isEmployeeLoggedIn = () => {
-  const token = getEmployeeToken();
-  if (!token) return false;
-  if (isJwtExpired(token)) {
-    clearEmployeeToken();
-    return false;
-  }
-  return true;
-};
+export const isEmployeeLoggedIn = () => !!getEmployeeToken();
 
 // ---- Khách hàng ----
-export const getCustomerToken = () => readToken(CUSTOMER_TOKEN_KEY);
+export const getCustomerToken = () => {
+  const token = readToken(CUSTOMER_TOKEN_KEY);
+  if (!token) return null;
+  if (isJwtExpired(token)) {
+    removeToken(CUSTOMER_TOKEN_KEY);
+    return null;
+  }
+  return token;
+};
 export const setCustomerToken = (token: string) => writeToken(CUSTOMER_TOKEN_KEY, token);
 export const clearCustomerToken = () => removeToken(CUSTOMER_TOKEN_KEY);
 export const isCustomerLoggedIn = () => !!getCustomerToken();

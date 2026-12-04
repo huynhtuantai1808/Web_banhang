@@ -30,7 +30,11 @@ function useCartCount() {
     }
     loadCount();
     window.addEventListener("cart-updated", loadCount);
-    return () => window.removeEventListener("cart-updated", loadCount);
+    window.addEventListener("customer-auth-changed", loadCount);
+    return () => {
+      window.removeEventListener("cart-updated", loadCount);
+      window.removeEventListener("customer-auth-changed", loadCount);
+    };
   }, []);
 
   return count;
@@ -50,7 +54,11 @@ function useWishlistCount() {
     }
     loadCount();
     window.addEventListener("wishlist-updated", loadCount);
-    return () => window.removeEventListener("wishlist-updated", loadCount);
+    window.addEventListener("customer-auth-changed", loadCount);
+    return () => {
+      window.removeEventListener("wishlist-updated", loadCount);
+      window.removeEventListener("customer-auth-changed", loadCount);
+    };
   }, []);
 
   return count;
@@ -62,7 +70,10 @@ export default function SiteHeader() {
   const wishlistCount = useWishlistCount();
 
   useEffect(() => {
-    setLoggedIn(isCustomerLoggedIn());
+    const syncAuth = () => setLoggedIn(isCustomerLoggedIn());
+    syncAuth();
+    window.addEventListener("customer-auth-changed", syncAuth);
+    return () => window.removeEventListener("customer-auth-changed", syncAuth);
   }, []);
 
   function handleLogout() {
@@ -147,6 +158,13 @@ export default function SiteHeader() {
           </>
         ) : (
           <div className="flex items-center gap-2 ml-2">
+            <Link
+              href="/orders/lookup"
+              className="flex items-center justify-center w-10 h-10 rounded-xl text-circuit-muted hover:text-circuit-copperLight hover:bg-circuit-copper/10 transition-all duration-300 hover:scale-105 active:scale-95"
+              title="Tra cứu đơn hàng"
+            >
+              <Package size={20} />
+            </Link>
             <Link
               href="/login"
               className="px-4 py-2 rounded-xl text-sm font-semibold text-circuit-copper hover:text-circuit-copperLight transition-colors"

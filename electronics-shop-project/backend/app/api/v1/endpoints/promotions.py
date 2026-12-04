@@ -12,7 +12,7 @@ from app.models.product import Product
 from app.core.security import require_admin, require_customer
 from app.schemas.promotion import (
     PromotionCreate, PromotionUpdate, PromotionOut, PromotionAssignRequest,
-    ValidatePromoRequest, ValidatePromoResponse,
+    ValidatePromoRequest, ValidateGuestPromoRequest, ValidatePromoResponse,
 )
 from app.services.promotion_service import validate_and_compute_discount, PromotionError, _is_targeted_promotion
 from app.services.discount_rule_service import compute_auto_discount
@@ -116,6 +116,18 @@ async def assign_promotion_to_customer(
     return {"message": f"Đã phân bổ mã '{promo.code}' cho khách hàng {customer.full_name}"}
 
 
+@router.get("/public", response_model=list[PromotionOut])
+async def list_public_promotions(db: AsyncSession = Depends(get_db)):
+    """Danh sách mã khuyến mãi công khai đang hoạt động (không cần đăng nhập)."""
+    public_result = await db.execute(
+        select(Promotion).where(
+            Promotion.is_active.is_(True),
+            ~Promotion.id.in_(select(PromotionCustomer.promotion_id)),
+        )
+    )
+    return [await _to_out(db, p) for p in public_result.scalars().all()]
+
+
 @router.get("/mine", response_model=list[PromotionOut])
 async def list_my_promotions(db: AsyncSession = Depends(get_db), customer_id: str = Depends(require_customer)):
     """Danh sách mã khuyến mãi khách hàng đang đăng nhập có thể dùng: mã công khai đang hoạt động
@@ -167,6 +179,44 @@ async def validate_promo(
     try:
         _, discount, _ = await validate_and_compute_discount(
             db, payload.code, _uuid_lib.UUID(customer_id), order_total_after_auto_discount
+        )
+        return ValidatePromoResponse(valid=True, discount_amount=discount, message="Áp dụng mã khuyến mãi thành công")
+    except PromotionError as e:
+        return ValidatePromoResponse(valid=False, message=str(e))
+
+
+class _GuestQty:
+    def __init__(self, quantity: int):
+        self.quantity = quantity
+
+
+@router.post("/validate-guest", response_model=ValidatePromoResponse)
+async def validate_guest_promo(
+    payload: ValidateGuestPromoRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Kiểm tra mã khuyến mãi cho khách mua hàng không cần đăng nhập."""
+    if not payload.items:
+        return ValidatePromoResponse(valid=False, message="Giỏ hàng đang trống")
+
+    rows = []
+    for item in payload.items:
+        product = await db.get(Product, item.product_id)
+        if product and product.status == "active" and item.quantity > 0:
+            rows.append((_GuestQty(item.quantity), product))
+
+    if not rows:
+        return ValidatePromoResponse(valid=False, message="Giỏ hàng đang trống")
+
+    order_total = sum(
+        float(p.discount_price if p.discount_price else p.price) * ci.quantity for ci, p in rows
+    )
+    auto_discount = await compute_auto_discount(db, rows)
+    order_total_after_auto_discount = max(0.0, order_total - auto_discount)
+
+    try:
+        _, discount, _ = await validate_and_compute_discount(
+            db, payload.code, None, order_total_after_auto_discount
         )
         return ValidatePromoResponse(valid=True, discount_amount=discount, message="Áp dụng mã khuyến mãi thành công")
     except PromotionError as e:

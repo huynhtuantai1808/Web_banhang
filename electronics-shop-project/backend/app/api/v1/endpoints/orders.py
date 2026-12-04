@@ -258,31 +258,36 @@ async def create_order(
 
 @router.post("/guest", response_model=OrderCreateResponse, status_code=201)
 async def create_guest_order(payload: GuestOrderCreate, request: Request, db: AsyncSession = Depends(get_db)):
-    """Đặt hàng KHÔNG CẦN ĐĂNG KÝ TÀI KHOẢN trước — khách chỉ cần điền thông tin (họ tên, SĐT,
+    """Đặt hàng KHÔNG CẦN ĐĂNG NHẬP — khách chỉ cần điền thông tin (họ tên, SĐT,
     địa chỉ) ngay lúc đặt hàng. Hệ thống tự tạo (hoặc tái sử dụng nếu SĐT đã từng đặt hàng) một hồ
-    sơ khách hàng ở chế độ "chưa xác thực" (`is_verified=False`) để LƯU LẠI thông tin đơn hàng —
-    khách vẫn tra cứu lại đơn được sau này qua `GET /orders/lookup` (chỉ cần mã đơn + SĐT, không
-    cần mật khẩu).
-
-    Giới hạn so với khách đã đăng nhập: KHÔNG hỗ trợ trả góp (`payment_method` luôn là `full`) vì
-    trả góp cần theo dõi định danh khách hàng qua nhiều kỳ thanh toán, không phù hợp với đơn vãng
-    lai không có tài khoản xác thực.
-    """
+    sơ khách hàng để lưu lại thông tin đơn hàng — khách có thể tra cứu lại qua `GET /orders/lookup`."""
     if not payload.items:
         raise HTTPException(status_code=400, detail="Giỏ hàng đang trống")
 
-    result = await db.execute(select(Customer).where(Customer.phone == payload.phone))
+    clean_phone = payload.phone.strip()
+    clean_email = payload.email.strip() if payload.email and payload.email.strip() else None
+
+    result = await db.execute(select(Customer).where(Customer.phone == clean_phone))
     customer = result.scalar_one_or_none()
-    if not customer:
+    if customer:
+        if clean_email and not customer.email:
+            email_owner = await db.execute(
+                select(Customer.id).where(Customer.email == clean_email, Customer.id != customer.id)
+            )
+            if not email_owner.scalar_one_or_none():
+                customer.email = clean_email
+    else:
+        if clean_email:
+            email_owner = await db.execute(select(Customer.id).where(Customer.email == clean_email))
+            if email_owner.scalar_one_or_none():
+                raise HTTPException(status_code=400, detail="Email đã được sử dụng với số điện thoại khác")
         customer = Customer(
             id=_uuid_lib.uuid4(),
             customer_code=await _next_customer_code(db),
             full_name=payload.full_name,
-            phone=payload.phone,
-            email=payload.email,
-            # Khách vãng lai không đặt mật khẩu — sinh 1 mật khẩu ngẫu nhiên không dùng được để
-            # đăng nhập; nếu sau này họ muốn có tài khoản thật, dùng chức năng "Quên mật khẩu"
-            # (sẽ bổ sung) hoặc liên hệ hotline để được hỗ trợ chuyển đổi.
+            phone=clean_phone,
+            email=clean_email,
+            # Khách vãng lai không đặt mật khẩu — sinh 1 mật khẩu ngẫu nhiên
             password_hash=hash_password(str(_uuid_lib.uuid4())),
             is_verified=False,
             is_active=True,

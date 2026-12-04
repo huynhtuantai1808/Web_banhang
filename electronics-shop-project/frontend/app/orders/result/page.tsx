@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { CheckCircle2, XCircle, Truck, AlertTriangle } from "lucide-react";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+import { isCustomerLoggedIn } from "@/lib/auth-storage";
 
 export default function OrderResultPage() {
   return (
@@ -51,8 +52,10 @@ function OrderResultContent() {
   const info = content[(payment as keyof typeof content) || "failed"] || content.failed;
 
   const [orderInfo, setOrderInfo] = useState<any>(null);
+  const [loggedIn, setLoggedIn] = useState(false);
 
   useEffect(() => {
+    setLoggedIn(isCustomerLoggedIn());
     try {
       const stored = sessionStorage.getItem("lastOrderInfo");
       if (stored) setOrderInfo(JSON.parse(stored));
@@ -186,10 +189,10 @@ function OrderResultContent() {
             Về trang chủ
           </Link>
           <Link
-            href="/orders"
+            href={loggedIn ? "/orders" : `/orders/lookup${orderCode ? `?order_code=${encodeURIComponent(orderCode)}` : ""}`}
             className="rounded-md bg-circuit-copper px-5 py-2.5 text-sm font-medium text-circuit-bg hover:bg-circuit-copperLight transition-colors"
           >
-            Xem đơn hàng của tôi
+            {loggedIn ? "Xem đơn hàng của tôi" : "Tra cứu đơn hàng"}
           </Link>
         </div>
       </div>

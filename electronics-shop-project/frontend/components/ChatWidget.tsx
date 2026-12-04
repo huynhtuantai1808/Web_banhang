@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { MessageCircle, X, Send, Phone, Facebook, Bot, HeadphonesIcon } from "lucide-react";
 import { FAQ_ENTRIES, findBestReply } from "@/lib/chatbotData";
 import { BRANDING } from "@/lib/branding";
-import { getCustomerToken } from "@/lib/auth-storage";
+import { getCustomerToken, isCustomerLoggedIn } from "@/lib/auth-storage";
 
 interface ChatMessage {
   id: string;
@@ -34,7 +34,10 @@ export default function ChatWidget() {
   const [roomId, setRoomId] = useState<string | null>(null);
 
   useEffect(() => {
-    setHasToken(!!getCustomerToken());
+    const syncToken = () => setHasToken(isCustomerLoggedIn());
+    syncToken();
+    window.addEventListener("customer-auth-changed", syncToken);
+    return () => window.removeEventListener("customer-auth-changed", syncToken);
   }, []);
 
   useEffect(() => {

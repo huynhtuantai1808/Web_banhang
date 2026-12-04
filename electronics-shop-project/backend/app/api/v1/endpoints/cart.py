@@ -80,6 +80,42 @@ async def get_auto_discount_preview(
     return {"auto_discount_amount": discount}
 
 
+from pydantic import BaseModel as _BaseModel
+
+
+class _GuestAutoDiscountItem(_BaseModel):
+    product_id: uuid.UUID
+    quantity: int = 1
+
+
+class _GuestAutoDiscountRequest(_BaseModel):
+    items: list[_GuestAutoDiscountItem]
+
+
+class _GuestQtyHolder:
+    def __init__(self, quantity: int):
+        self.quantity = quantity
+
+
+@router.post("/auto-discount-guest")
+async def get_guest_auto_discount_preview(
+    payload: _GuestAutoDiscountRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Xem trước chiết khấu tự động cho khách mua hàng không cần đăng nhập."""
+    if not payload.items:
+        return {"auto_discount_amount": 0}
+    cart_rows = []
+    for item in payload.items:
+        product = await db.get(Product, item.product_id)
+        if product and product.status == "active" and item.quantity > 0:
+            cart_rows.append((_GuestQtyHolder(item.quantity), product))
+    if not cart_rows:
+        return {"auto_discount_amount": 0}
+    discount = await compute_auto_discount(db, cart_rows)
+    return {"auto_discount_amount": discount}
+
+
 @router.get("", response_model=CartOut)
 async def get_cart(db: AsyncSession = Depends(get_db), customer_id: str = Depends(require_customer)):
     """Xem giỏ hàng của khách hàng đang đăng nhập."""

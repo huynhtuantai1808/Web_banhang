@@ -26,7 +26,7 @@ async def _is_targeted_promotion(db: AsyncSession, promotion_id: uuid.UUID) -> b
 
 
 async def validate_and_compute_discount(
-    db: AsyncSession, code: str, customer_id: uuid.UUID, order_total: float
+    db: AsyncSession, code: str, customer_id: uuid.UUID | None, order_total: float
 ) -> tuple[Promotion, float, PromotionCustomer | None]:
     """Kiểm tra mã khuyến mãi có áp dụng được cho khách hàng này không, trả về
     (promotion, discount_amount, promotion_customer_row_nếu_có).
@@ -52,6 +52,8 @@ async def validate_and_compute_discount(
     promo_customer_row: PromotionCustomer | None = None
     is_targeted = await _is_targeted_promotion(db, promotion.id)
     if is_targeted:
+        if customer_id is None:
+            raise PromotionError("Mã khuyến mãi này chỉ áp dụng cho tài khoản được phân bổ")
         pc_result = await db.execute(
             select(PromotionCustomer).where(
                 PromotionCustomer.promotion_id == promotion.id,

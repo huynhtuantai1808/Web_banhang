@@ -32,6 +32,15 @@ export async function getAutoDiscountPreview(): Promise<number> {
   return data.auto_discount_amount;
 }
 
+export async function getGuestAutoDiscountPreview(
+  items: { productId: string; quantity: number }[]
+): Promise<number> {
+  const { data } = await apiClient.post<{ auto_discount_amount: number }>("/cart/auto-discount-guest", {
+    items: items.map((i) => ({ product_id: i.productId, quantity: i.quantity })),
+  });
+  return data.auto_discount_amount;
+}
+
 export async function addToCart(productId: string, quantity = 1): Promise<CartOut> {
   const { data } = await apiClient.post<CartOut>("/cart/items", {
     product_id: productId,

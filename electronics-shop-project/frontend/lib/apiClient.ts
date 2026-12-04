@@ -1,6 +1,6 @@
 import axios, { AxiosError, AxiosInstance } from "axios";
 import { API_BASE_URL, API_TIMEOUT_MS } from "./config";
-import { getEmployeeToken, getCustomerToken, clearEmployeeToken } from "./auth-storage";
+import { getEmployeeToken, getCustomerToken, clearEmployeeToken, clearCustomerToken } from "./auth-storage";
 
 /**
  * Instance axios DUY NHẤT cho toàn bộ app. Mọi service (products, employees, auth, cart...)
@@ -61,8 +61,9 @@ apiClient.interceptors.response.use(
       return Promise.reject(new ApiError(hint));
     }
     const reqUrl = error.config?.url || "";
+    const status = error.response.status;
     if (
-      error.response.status === 401 &&
+      status === 401 &&
       !isCustomerRoute(reqUrl) &&
       typeof window !== "undefined" &&
       window.location.pathname.startsWith("/admin") &&
@@ -70,6 +71,15 @@ apiClient.interceptors.response.use(
     ) {
       clearEmployeeToken();
       window.location.replace("/admin/login");
+    } else if (
+      isCustomerRoute(reqUrl) &&
+      typeof window !== "undefined" &&
+      (status === 401 || (status === 403 && (reqUrl.startsWith("/cart") || reqUrl.startsWith("/wishlist"))))
+    ) {
+      if (getCustomerToken()) {
+        clearCustomerToken();
+        window.dispatchEvent(new Event("customer-auth-changed"));
+      }
     }
 
     let detailMsg = error.response.data?.detail;
